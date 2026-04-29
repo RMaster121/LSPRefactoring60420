@@ -10,8 +10,13 @@ class LogoTextDocumentService : TextDocumentService {
         val lexer = LogoTokenizer(text)
         val tokens = lexer.tokenize()
 
-        System.err.println("I found ${tokens.size} tokens:")
-        tokens.forEach { System.err.println("  $it") }
+        val parser = LogoParser(tokens)
+        val parsedAst = parser.parse()
+
+        System.err.println("--- Built AST tree ---")
+        parsedAst.procedures.forEach { proc ->
+            System.err.println("Found def: ${proc.name} Line ${proc.nameLine}, Col ${proc.nameColumn})")
+        }
     }
 
     override fun didOpen(params: DidOpenTextDocumentParams) {
