@@ -6,12 +6,25 @@ import org.eclipse.lsp4j.services.*
 import java.util.concurrent.CompletableFuture
 
 class LogoTextDocumentService : TextDocumentService {
+    private fun processText(text: String) {
+        val lexer = LogoTokenizer(text)
+        val tokens = lexer.tokenize()
+
+        System.err.println("I found ${tokens.size} tokens:")
+        tokens.forEach { System.err.println("  $it") }
+    }
+
     override fun didOpen(params: DidOpenTextDocumentParams) {
         val uri = params.textDocument.uri
         System.err.println("SUCCESS! IntelliJ opened LOGO file: $uri")
+        val codeText = params.textDocument.text
+        processText(codeText)
     }
 
-    override fun didChange(params: DidChangeTextDocumentParams) {}
+    override fun didChange(params: DidChangeTextDocumentParams) {
+        val newText = params.contentChanges.first().text
+        processText(newText)
+    }
     override fun didClose(params: DidCloseTextDocumentParams) {}
     override fun didSave(params: DidSaveTextDocumentParams) {}
 }

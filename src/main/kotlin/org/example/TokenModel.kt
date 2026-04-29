@@ -7,7 +7,11 @@ enum class TokenType {
     NUMBER,
     IDENTIFIER,
     UNKNOWN,
-    EOF
+    EOF,
+    LBRACKET,
+    RBRACKET,
+    COLON,
+    QUOTE
 }
 
 data class TokenModel(

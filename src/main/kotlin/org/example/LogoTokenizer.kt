@@ -13,6 +13,22 @@ class LogoTokenizer(private val input: String) {
                 char.isWhitespace() -> moveCursor() // Go to next col
                 char.isLetter() -> lexWord()
                 char.isDigit() -> lexNumber()
+                char == '[' -> {
+                    tokens.add(TokenModel(TokenType.LBRACKET, "[", lineNumber, columnNumber))
+                    moveCursor()
+                }
+                char == ']' -> {
+                    tokens.add(TokenModel(TokenType.RBRACKET, "]", lineNumber, columnNumber))
+                    moveCursor()
+                }
+                char == ':' -> {
+                    tokens.add(TokenModel(TokenType.COLON, ":", lineNumber, columnNumber))
+                    moveCursor()
+                }
+                char == '"' -> {
+                    tokens.add(TokenModel(TokenType.QUOTE, "\"", lineNumber, columnNumber))
+                    moveCursor()
+                }
                 else -> {
                     tokens.add(TokenModel(TokenType.UNKNOWN, char.toString(), lineNumber, columnNumber))
                 }
