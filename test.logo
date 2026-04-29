@@ -6,4 +6,6 @@ END
 TO test
   MAKE "BOK 50
   REPEAT 4 [ FD :BOK RT 90 ]
+  kwadrat2
 END
+
