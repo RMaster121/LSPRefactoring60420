@@ -35,22 +35,14 @@ class LogoTextDocumentService : TextDocumentService {
             val word = extractWordAt(textLine, columnNumber)
             if (word.isEmpty()) return@supplyAsync Either.forLeft(emptyList())
 
-            val proc = ast.procedures.find { it.name.equals(word, ignoreCase = true) }
+            val declaration: Declaration? =
+                ast.procedures.find { it.name.equals(word, ignoreCase = true) } ?:
+                ast.variables.find { it.name.equals(word, ignoreCase = true) }
 
-            if (proc != null) {
+            if (declaration != null) {
                 val range = Range(
-                    Position(proc.nameLine, proc.nameColumn),
-                    Position(proc.nameLine, proc.nameColumn + proc.name.length)
-                )
-                return@supplyAsync Either.forLeft(listOf(Location(currentUri, range)))
-            }
-
-            val variable = ast.variables.find { it.name.equals(word, ignoreCase = true) }
-
-            if (variable != null) {
-                val range = Range(
-                    Position(variable.nameLine, variable.nameColumn),
-                    Position(variable.nameLine, variable.nameColumn + variable.name.length)
+                    Position(declaration.nameLine, declaration.nameColumn),
+                    Position(declaration.nameLine, declaration.nameColumn + declaration.name.length)
                 )
                 return@supplyAsync Either.forLeft(listOf(Location(currentUri, range)))
             }

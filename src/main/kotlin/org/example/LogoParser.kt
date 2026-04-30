@@ -12,7 +12,7 @@ class LogoParser(private val tokens: List<TokenModel>) {
             if (token.type == TokenType.KEYWORD && token.text.uppercase() == "TO") {
                 val proc = parseProcedure()
                 if (proc != null) procedures.add(proc)
-            } else if (token.type == TokenType.IDENTIFIER && token.text.uppercase() == "MAKE") {
+            } else if (token.type == TokenType.KEYWORD && token.text.uppercase() == "MAKE") {
                 val variable = parseVariable()
                 if (variable != null) variables.add(variable)
             } else {
@@ -31,15 +31,6 @@ class LogoParser(private val tokens: List<TokenModel>) {
         }
 
         val nameToken = moveCursor() // Eat name
-
-        // TODO
-        while (!isAtEnd() && returnCurrentToken().text.uppercase() != "END") {
-            moveCursor()
-        }
-
-        if (!isAtEnd()) {
-            moveCursor() // Eat "END"
-        }
 
         return ProcedureDeclaration(
             name = nameToken.text,

@@ -11,23 +11,23 @@ data class LogoProgram(
 )
 
 data class ProcedureDeclaration(
-    val name: String,
-    val nameLine: Int,
-    val nameColumn: Int,
+    override val name: String,
+    override val nameLine: Int,
+    override val nameColumn: Int,
     override val line: Int,
     override val column: Int
-) : AstNode()
+) : AstNode(), Declaration
 
 data class VariableDeclaration(
-    val name: String,
-    val nameLine: Int,
-    val nameColumn: Int,
+    override val name: String,
+    override val nameLine: Int,
+    override val nameColumn: Int,
     override val line: Int,
     override val column: Int
-) : AstNode()
+) : AstNode(), Declaration
 
-data class CommandNode(
-    val commandName: String,
-    override val line: Int,
-    override val column: Int
-) : AstNode()
+interface Declaration {
+    val name: String
+    val nameLine: Int
+    val nameColumn: Int
+}
