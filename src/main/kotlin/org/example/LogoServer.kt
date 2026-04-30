@@ -45,6 +45,16 @@ class LogoTextDocumentService : TextDocumentService {
                 return@supplyAsync Either.forLeft(listOf(Location(currentUri, range)))
             }
 
+            val variable = ast.variables.find { it.name.equals(word, ignoreCase = true) }
+
+            if (variable != null) {
+                val range = Range(
+                    Position(variable.nameLine, variable.nameColumn),
+                    Position(variable.nameLine, variable.nameColumn + variable.name.length)
+                )
+                return@supplyAsync Either.forLeft(listOf(Location(currentUri, range)))
+            }
+
             return@supplyAsync Either.forLeft(emptyList())
         }
     }

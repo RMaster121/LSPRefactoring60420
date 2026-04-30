@@ -6,10 +6,19 @@ sealed class AstNode {
 }
 
 data class LogoProgram(
-    val procedures: List<ProcedureDeclaration>
+    val procedures: List<ProcedureDeclaration>,
+    val variables: List<VariableDeclaration>
 )
 
 data class ProcedureDeclaration(
+    val name: String,
+    val nameLine: Int,
+    val nameColumn: Int,
+    override val line: Int,
+    override val column: Int
+) : AstNode()
+
+data class VariableDeclaration(
     val name: String,
     val nameLine: Int,
     val nameColumn: Int,
