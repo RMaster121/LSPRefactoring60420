@@ -9,14 +9,15 @@ class LogoTextDocumentService : TextDocumentService {
     private var currentText: String = ""
     private var currentUri: String = ""
     private var currentAst: LogoProgram? = null
+    private var currentTokens: List<TokenModel> = emptyList()
 
     private fun processText(uri: String, text: String) {
         currentText = text
         currentUri = uri
 
-        val lexer = LogoTokenizer(text)
-        val tokens = lexer.tokenize()
-        val parser = LogoParser(tokens)
+        val logoTokenizer = LogoTokenizer(text)
+        currentTokens = logoTokenizer.tokenize()
+        val parser = LogoParser(currentTokens)
         currentAst = parser.parse()
     }
 
@@ -66,6 +67,38 @@ class LogoTextDocumentService : TextDocumentService {
         return lineText.substring(start, end)
     }
 
+    override fun semanticTokensFull(params: SemanticTokensParams): CompletableFuture<SemanticTokens> {
+        return CompletableFuture.supplyAsync {
+            val encodedData = mutableListOf<Int>()
+
+            var prevLine = 0
+            var prevColumn = 0
+
+            for (token in currentTokens) {
+                val tokenTypeIndex = SemanticTokensHelper.getTokenTypeIndex(token.type, token.text)
+
+                // Ignore unknown tokens
+                if (tokenTypeIndex == -1 || token.type == TokenType.EOF) continue
+
+                // Calculate position difference
+                val deltaLine = token.line - prevLine
+                val deltaColumn = if (deltaLine == 0) token.column - prevColumn else token.column
+                val length = token.text.length
+
+                encodedData.add(deltaLine)           // 1. How may lines down
+                encodedData.add(deltaColumn)         // 2. How many cols right
+                encodedData.add(length)              // 3. Length of the word
+                encodedData.add(tokenTypeIndex)      // 4. Number of color (from helper)
+                encodedData.add(0)                   // 5. Modificators (like bold) - we don't use it, so 0
+
+                prevLine = token.line
+                prevColumn = token.column
+            }
+
+            SemanticTokens(encodedData)
+        }
+    }
+
     override fun didOpen(params: DidOpenTextDocumentParams) {
         val uri = params.textDocument.uri
         val codeText = params.textDocument.text
@@ -91,6 +124,14 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
         val capabilities = ServerCapabilities()
         capabilities.textDocumentSync = Either.forLeft(TextDocumentSyncKind.Full)
         capabilities.definitionProvider = Either.forLeft(true)
+
+        val legend = SemanticTokensLegend(SemanticTokensHelper.tokenTypesLegend, emptyList())
+        val semanticTokensWithRegistrationOptions = SemanticTokensWithRegistrationOptions()
+        semanticTokensWithRegistrationOptions.legend = legend
+        semanticTokensWithRegistrationOptions.setFull(true) // Handle whole file at once
+
+        capabilities.semanticTokensProvider = semanticTokensWithRegistrationOptions
+
         return CompletableFuture.completedFuture(InitializeResult(capabilities))
     }
 

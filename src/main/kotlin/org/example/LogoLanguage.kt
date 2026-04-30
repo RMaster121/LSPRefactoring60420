@@ -15,7 +15,10 @@ object LogoLanguage {
         "RIGHT" to TokenType.COMMAND,
 
         "LT" to TokenType.COMMAND,
-        "LEFT" to TokenType.COMMAND
+        "LEFT" to TokenType.COMMAND,
+
+        "REPEAT" to TokenType.COMMAND,
+        "MAKE" to TokenType.KEYWORD
 
     )
 }
