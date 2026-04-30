@@ -42,12 +42,10 @@ class LogoTextDocumentService : TextDocumentService {
                     Position(proc.nameLine, proc.nameColumn),
                     Position(proc.nameLine, proc.nameColumn + proc.name.length)
                 )
-                val location = Location(currentUri, range)
-
-                Either.forLeft(listOf(location))
-            } else {
-                Either.forLeft(emptyList())
+                return@supplyAsync Either.forLeft(listOf(Location(currentUri, range)))
             }
+
+            return@supplyAsync Either.forLeft(emptyList())
         }
     }
 
@@ -109,6 +107,7 @@ class LogoTextDocumentService : TextDocumentService {
         val newText = params.contentChanges.first().text
         processText(params.textDocument.uri, newText)
     }
+
     override fun didClose(params: DidCloseTextDocumentParams) {}
     override fun didSave(params: DidSaveTextDocumentParams) {}
 }
