@@ -31,6 +31,7 @@ class LogoTokenizer(private val input: String) {
                 }
                 else -> {
                     tokens.add(TokenModel(TokenType.UNKNOWN, char.toString(), lineNumber, columnNumber))
+                    moveCursor()
                 }
             }
         }

@@ -11,6 +11,8 @@ class LogoTextDocumentService : TextDocumentService {
     private var currentAst: LogoProgram? = null
     private var currentTokens: List<TokenModel> = emptyList()
 
+    private var client: LanguageClient? = null
+
     private fun processText(uri: String, text: String) {
         currentText = text
         currentUri = uri
@@ -19,6 +21,85 @@ class LogoTextDocumentService : TextDocumentService {
         currentTokens = logoTokenizer.tokenize()
         val parser = LogoParser(currentTokens)
         currentAst = parser.parse()
+
+        val diagnostics = mutableListOf<Diagnostic>()
+
+        for ((index, token) in currentTokens.withIndex()) {
+            if (token.type == TokenType.UNKNOWN) {
+                val range = Range(
+                    Position(token.line, token.column),
+                    Position(token.line, token.column + token.text.length)
+                )
+
+                val diagnostic = Diagnostic(
+                    range,
+                    "Unknown char: '${token.text}'",
+                    DiagnosticSeverity.Error,
+                    "LogoLSP"
+                )
+                diagnostics.add(diagnostic)
+            }
+
+            if (token.type == TokenType.IDENTIFIER) {
+                val prevToken = if (index > 0) currentTokens[index - 1] else null
+
+                val isProcedureDef = prevToken?.text?.uppercase() == "TO"
+                val isVariableDef = prevToken?.type == TokenType.QUOTE
+                val isVariableUsage = prevToken?.type == TokenType.COLON
+                val isMakeKeyword = token.text.uppercase() == "MAKE"
+
+                if (!isProcedureDef && !isVariableDef && !isVariableUsage && !isMakeKeyword) {
+                    val procExists =
+                        currentAst?.procedures?.any { it.name.equals(token.text, ignoreCase = true) } == true
+
+                    if (!procExists) {
+                        val range = Range(
+                            Position(token.line, token.column),
+                            Position(token.line, token.column + token.text.length)
+                        )
+                        diagnostics.add(
+                            Diagnostic(
+                                range,
+                                "Unknown token: '${token.text}'",
+                                DiagnosticSeverity.Error,
+                                "LogoLSP"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        client?.publishDiagnostics(PublishDiagnosticsParams(uri, diagnostics))
+    }
+
+    override fun completion(position: CompletionParams): CompletableFuture<Either<List<CompletionItem>, CompletionList>> {
+        return CompletableFuture.supplyAsync {
+            val completions = mutableListOf<CompletionItem>()
+
+            LogoLanguage.DICTIONARY.keys.forEach { command ->
+                val item = CompletionItem(command)
+                item.kind = CompletionItemKind.Keyword
+                item.detail = "Built-in LOGO command"
+                completions.add(item)
+            }
+
+            currentAst?.procedures?.forEach { proc ->
+                val item = CompletionItem(proc.name)
+                item.kind = CompletionItemKind.Function
+                item.detail = "User-defined procedure"
+                completions.add(item)
+            }
+
+            currentAst?.variables?.forEach { variable ->
+                val item = CompletionItem(":" + variable.name)
+                item.kind = CompletionItemKind.Variable
+                item.detail = "User-defined variable"
+                completions.add(item)
+            }
+
+            Either.forLeft(completions)
+        }
     }
 
     override fun definition(params: DefinitionParams): CompletableFuture<Either<List<Location>, List<LocationLink>>> {
@@ -36,8 +117,12 @@ class LogoTextDocumentService : TextDocumentService {
             if (word.isEmpty()) return@supplyAsync Either.forLeft(emptyList())
 
             val declaration: Declaration? =
-                ast.procedures.find { it.name.equals(word, ignoreCase = true) } ?:
-                ast.variables.find { it.name.equals(word, ignoreCase = true) }
+                ast.procedures.find { it.name.equals(word, ignoreCase = true) } ?: ast.variables.find {
+                    it.name.equals(
+                        word,
+                        ignoreCase = true
+                    )
+                }
 
             if (declaration != null) {
                 val range = Range(
@@ -75,7 +160,7 @@ class LogoTextDocumentService : TextDocumentService {
             var prevColumn = 0
 
             for (token in currentTokens) {
-                val tokenTypeIndex = SemanticTokensHelper.getTokenTypeIndex(token.type, token.text)
+                val tokenTypeIndex = SemanticTokensHelper.getTokenTypeIndex(token.type)
 
                 // Ignore unknown tokens
                 if (tokenTypeIndex == -1 || token.type == TokenType.EOF) continue
@@ -99,10 +184,190 @@ class LogoTextDocumentService : TextDocumentService {
         }
     }
 
+    fun setClient(languageClient: LanguageClient) {
+        this.client = languageClient
+    }
+
     override fun didOpen(params: DidOpenTextDocumentParams) {
         val uri = params.textDocument.uri
         val codeText = params.textDocument.text
         processText(uri, codeText)
+    }
+
+    override fun hover(params: HoverParams): CompletableFuture<Hover> {
+        return CompletableFuture.supplyAsync {
+            val ast = currentAst ?: return@supplyAsync null
+
+            val lineNumber = params.position.line
+            val columnNumber = params.position.character
+
+            val lines = currentText.lines()
+            if (lineNumber >= lines.size) return@supplyAsync null
+            val textLine = lines[lineNumber]
+
+            val word = extractWordAt(textLine, columnNumber)
+            if (word.isEmpty()) return@supplyAsync null
+
+            val tokenType = LogoLanguage.DICTIONARY[word.uppercase()]
+            if (tokenType != null) {
+                val markup = MarkupContent(MarkupKind.MARKDOWN, "**$word**\n\nBuilt-in command of LOGO.")
+                return@supplyAsync Hover(markup)
+            }
+
+            val declaration: Declaration? =
+                ast.procedures.find { it.name.equals(word, ignoreCase = true) } ?: ast.variables.find {
+                    it.name.equals(
+                        word,
+                        ignoreCase = true
+                    )
+                }
+
+            if (declaration != null) {
+                val typeName = if (declaration is ProcedureDeclaration) "Procedure" else "Variable"
+
+                val humanReadableLine = declaration.nameLine + 1
+
+                val definedLineText = lines.getOrNull(declaration.nameLine)?.trim() ?: ""
+
+                val markdownText =
+                    """
+                        **${declaration.name}**
+                        
+                        $typeName defined by the user in line $humanReadableLine.
+                        ```logo
+                        $definedLineText
+                        ```
+                    """.trimIndent()
+
+                val markup = MarkupContent(MarkupKind.MARKDOWN, markdownText)
+                return@supplyAsync Hover(markup)
+            }
+
+            null
+        }
+
+    }
+
+    override fun rename(params: RenameParams): CompletableFuture<WorkspaceEdit> {
+        return CompletableFuture.supplyAsync {
+            val ast = currentAst ?: return@supplyAsync null
+
+            val newName = params.newName
+
+            val lineNumber = params.position.line
+            val columnNumber = params.position.character
+
+            val lines = currentText.lines()
+            if (lineNumber >= lines.size) return@supplyAsync null
+            val textLine = lines[lineNumber]
+
+            val word = extractWordAt(textLine, columnNumber)
+            if (word.isEmpty()) return@supplyAsync null
+
+            // Check if we declared it (to avoid renaming system declarations)
+            val isDeclaration = ast.procedures.any { it.name.equals(word, ignoreCase = true) } ||
+                    ast.variables.any { it.name.equals(word, ignoreCase = true) }
+
+            if (!isDeclaration) return@supplyAsync null
+
+            val edits = mutableListOf<TextEdit>()
+
+            for (token in currentTokens) {
+                if (token.text.equals(word, ignoreCase = true)) {
+
+                    val range = Range(
+                        Position(token.line, token.column),
+                        Position(token.line, token.column + token.text.length)
+                    )
+
+                    edits.add(TextEdit(range, newName))
+                }
+            }
+
+            val changes = mapOf(params.textDocument.uri to edits)
+            WorkspaceEdit(changes)
+        }
+    }
+
+    override fun documentSymbol(params: DocumentSymbolParams): CompletableFuture<List<Either<SymbolInformation, DocumentSymbol>>> {
+        return CompletableFuture.supplyAsync {
+            val ast = currentAst ?: return@supplyAsync emptyList()
+            val symbols = mutableListOf<Either<SymbolInformation, DocumentSymbol>>()
+
+            ast.procedures.forEach { proc ->
+                val range = Range(Position(proc.nameLine, proc.nameColumn), Position(proc.nameLine, proc.nameColumn + proc.name.length))
+                val symbol = SymbolInformation(proc.name, SymbolKind.Function, Location(currentUri, range))
+                symbols.add(Either.forLeft(symbol))
+            }
+
+            ast.variables.forEach { variable ->
+                val range = Range(Position(variable.nameLine, variable.nameColumn), Position(variable.nameLine, variable.nameColumn + variable.name.length))
+                val symbol = SymbolInformation(variable.name, SymbolKind.Variable, Location(currentUri, range))
+                symbols.add(Either.forLeft(symbol))
+            }
+
+            symbols
+        }
+    }
+
+    override fun references(params: ReferenceParams): CompletableFuture<List<Location>> {
+        return CompletableFuture.supplyAsync {
+            val lineNumber = params.position.line
+            val columnNumber = params.position.character
+
+            val lines = currentText.lines()
+            if (lineNumber >= lines.size) return@supplyAsync emptyList()
+
+            val word = extractWordAt(lines[lineNumber], columnNumber)
+            if (word.isEmpty()) return@supplyAsync emptyList()
+
+            val locations = mutableListOf<Location>()
+
+            for (token in currentTokens) {
+                if (token.text.equals(word, ignoreCase = true)) {
+                    val range = Range(
+                        Position(token.line, token.column),
+                        Position(token.line, token.column + token.text.length)
+                    )
+                    locations.add(Location(currentUri, range))
+                }
+            }
+
+            locations
+        }
+    }
+
+    override fun codeAction(params: CodeActionParams): CompletableFuture<List<Either<Command, CodeAction>>> {
+        return CompletableFuture.supplyAsync {
+            val actions = mutableListOf<Either<Command, CodeAction>>()
+            for (diagnostic in params.context.diagnostics) {
+                val msg: String = diagnostic.message.left
+                if (msg.contains("Unknown token") || msg.contains("Unknown char")) {
+
+                    val startLine = diagnostic.range.start.line
+                    val startCol = diagnostic.range.start.character
+                    val endCol = diagnostic.range.end.character
+                    val lineText = currentText.lines().getOrNull(startLine) ?: continue
+                    val badWord = lineText.substring(startCol, endCol).uppercase()
+
+                    val firstLetter = badWord.firstOrNull() ?: continue
+                    val suggestions = LogoLanguage.DICTIONARY.keys.filter { it.startsWith(firstLetter) }.take(3)
+
+                    for (suggestion in suggestions) {
+                        val action = CodeAction("Repair: Change to '$suggestion'")
+                        action.kind = CodeActionKind.QuickFix
+                        action.diagnostics = listOf(diagnostic)
+
+                        val edit = TextEdit(diagnostic.range, suggestion)
+                        val workspaceEdit = WorkspaceEdit(mapOf(params.textDocument.uri to listOf(edit)))
+                        action.edit = workspaceEdit
+
+                        actions.add(Either.forRight(action))
+                    }
+                }
+            }
+            actions
+        }
     }
 
     override fun didChange(params: DidChangeTextDocumentParams) {
@@ -123,8 +388,15 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
 
     override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> {
         val capabilities = ServerCapabilities()
-        capabilities.textDocumentSync = Either.forLeft(TextDocumentSyncKind.Full)
-        capabilities.definitionProvider = Either.forLeft(true)
+        capabilities.setTextDocumentSync(TextDocumentSyncKind.Full)
+        capabilities.setDefinitionProvider(true)
+
+        capabilities.completionProvider = CompletionOptions()
+        capabilities.setHoverProvider(true)
+        capabilities.setRenameProvider(true)
+        capabilities.setReferencesProvider(true)
+        capabilities.setDocumentSymbolProvider(true)
+        capabilities.setCodeActionProvider(true)
 
         val legend = SemanticTokensLegend(SemanticTokensHelper.tokenTypesLegend, emptyList())
         val semanticTokensWithRegistrationOptions = SemanticTokensWithRegistrationOptions()
@@ -138,7 +410,10 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
 
     override fun getTextDocumentService() = textService
     override fun getWorkspaceService() = workspaceService
-    override fun connect(client: LanguageClient) {}
+    override fun connect(client: LanguageClient) {
+        textService.setClient(client)
+    }
+
     override fun shutdown() = CompletableFuture.completedFuture<Any>(null)
     override fun exit() {}
 }

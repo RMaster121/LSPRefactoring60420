@@ -1,4 +1,4 @@
-TO kwadrat2
+TO kwadrat21
   fd 100
   RIGHT 90
 END
@@ -6,6 +6,8 @@ END
 TO test
   MAKE "BOK 50
   REPEAT 4 [ FD :BOK RT 90 ]
-  kwadrat2
+
+  kwadrat21
 END
+
 

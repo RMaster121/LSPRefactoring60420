@@ -11,7 +11,7 @@ object SemanticTokensHelper {
         SemanticTokenTypes.Method
     )
 
-    fun getTokenTypeIndex(tokenType: TokenType, text: String): Int {
+    fun getTokenTypeIndex(tokenType: TokenType): Int {
         return when (tokenType) {
             TokenType.KEYWORD -> 0
             TokenType.COMMAND -> 1

@@ -7,6 +7,8 @@ fun main() {
 
     val launcher = LSPLauncher.createServerLauncher(server, System.`in`, System.out)
 
+    server.connect(launcher.remoteProxy)
+
     val listener = launcher.startListening()
     listener.get()
 }
