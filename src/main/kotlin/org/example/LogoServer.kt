@@ -398,6 +398,46 @@ class LogoTextDocumentService : TextDocumentService {
         }
     }
 
+    override fun formatting(params: DocumentFormattingParams): CompletableFuture<List<TextEdit>> {
+        return CompletableFuture.supplyAsync {
+            val lines = currentText.lines()
+            if (lines.isEmpty()) return@supplyAsync emptyList()
+
+            val tabSize = params.options.tabSize
+            var currentIndent = 0
+            val formattedLines = mutableListOf<String>()
+
+            for (line in lines) {
+                val trimmed = line.trim()
+
+                if (trimmed.isEmpty()) {
+                    formattedLines.add("")
+                    continue
+                }
+
+                if (trimmed.uppercase() == "END" || trimmed.startsWith("]")) {
+                    currentIndent = maxOf(0, currentIndent - 1)
+                }
+
+                val indentSpaces = " ".repeat(currentIndent * tabSize)
+                formattedLines.add(indentSpaces + trimmed)
+
+                val firstWord = trimmed.split(Regex("\\s+")).firstOrNull()?.uppercase()
+                if (firstWord == "TO" || trimmed.endsWith("[")) {
+                    currentIndent++
+                }
+            }
+
+            val newText = formattedLines.joinToString("\n")
+
+            val lastLineIndex = lines.size - 1
+            val lastCharIndex = lines.last().length
+            val fullDocRange = Range(Position(0, 0), Position(lastLineIndex, lastCharIndex))
+
+            listOf(TextEdit(fullDocRange, newText))
+        }
+    }
+
     override fun didChange(params: DidChangeTextDocumentParams) {
         val newText = params.contentChanges.first().text
         processText(params.textDocument.uri, newText)
@@ -426,6 +466,7 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
         capabilities.setDocumentSymbolProvider(true)
         capabilities.setCodeActionProvider(true)
         capabilities.setDocumentHighlightProvider(true)
+        capabilities.setDocumentFormattingProvider(true)
 
         val legend = SemanticTokensLegend(SemanticTokensHelper.tokenTypesLegend, emptyList())
         val semanticTokensWithRegistrationOptions = SemanticTokensWithRegistrationOptions()
