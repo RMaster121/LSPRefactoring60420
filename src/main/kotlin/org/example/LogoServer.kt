@@ -370,6 +370,34 @@ class LogoTextDocumentService : TextDocumentService {
         }
     }
 
+    override fun documentHighlight(params: DocumentHighlightParams): CompletableFuture<List<DocumentHighlight>> {
+        return CompletableFuture.supplyAsync {
+            val lineNumber = params.position.line
+            val columnNumber = params.position.character
+
+            val lines = currentText.lines()
+            if (lineNumber >= lines.size) return@supplyAsync emptyList()
+
+            val word = extractWordAt(lines[lineNumber], columnNumber)
+            if (word.isEmpty()) return@supplyAsync emptyList()
+
+            val highlights = mutableListOf<DocumentHighlight>()
+
+            for (token in currentTokens) {
+                if (token.text.equals(word, ignoreCase = true)) {
+                    val range = Range(
+                        Position(token.line, token.column),
+                        Position(token.line, token.column + token.text.length)
+                    )
+
+                    highlights.add(DocumentHighlight(range, DocumentHighlightKind.Read))
+                }
+            }
+
+            highlights
+        }
+    }
+
     override fun didChange(params: DidChangeTextDocumentParams) {
         val newText = params.contentChanges.first().text
         processText(params.textDocument.uri, newText)
@@ -397,6 +425,7 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
         capabilities.setReferencesProvider(true)
         capabilities.setDocumentSymbolProvider(true)
         capabilities.setCodeActionProvider(true)
+        capabilities.setDocumentHighlightProvider(true)
 
         val legend = SemanticTokensLegend(SemanticTokensHelper.tokenTypesLegend, emptyList())
         val semanticTokensWithRegistrationOptions = SemanticTokensWithRegistrationOptions()
