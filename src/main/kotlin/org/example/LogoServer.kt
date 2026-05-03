@@ -438,6 +438,32 @@ class LogoTextDocumentService : TextDocumentService {
         }
     }
 
+    override fun signatureHelp (params: SignatureHelpParams): CompletableFuture<SignatureHelp> {
+        return CompletableFuture.supplyAsync {
+            val lineNumber = params.position.line
+            val columnNumber = params.position.character
+
+            val lines = currentText.lines()
+            if (lineNumber >= lines.size) return@supplyAsync null
+
+            val textBeforeCursor = lines[lineNumber].substring(0, columnNumber)
+
+            val words = textBeforeCursor.split(Regex("\\s+"))
+
+            // Get the second to last word (since the last one is usually an empty string after the space)
+            val triggerWord = words.getOrNull(words.size - 2)?.uppercase() ?: ""
+
+            val signature = LogoLanguage.SIGNATURES[triggerWord]
+
+            if (signature != null) {
+                val help = SignatureHelp(listOf(signature), 0, 0)
+                return@supplyAsync help
+            }
+
+            null
+        }
+    }
+
     override fun didChange(params: DidChangeTextDocumentParams) {
         val newText = params.contentChanges.first().text
         processText(params.textDocument.uri, newText)
@@ -467,6 +493,9 @@ class LogoLanguageServer : LanguageServer, LanguageClientAware {
         capabilities.setCodeActionProvider(true)
         capabilities.setDocumentHighlightProvider(true)
         capabilities.setDocumentFormattingProvider(true)
+
+        val signatureOptions = SignatureHelpOptions(listOf(" "))
+        capabilities.signatureHelpProvider = signatureOptions
 
         val legend = SemanticTokensLegend(SemanticTokensHelper.tokenTypesLegend, emptyList())
         val semanticTokensWithRegistrationOptions = SemanticTokensWithRegistrationOptions()
