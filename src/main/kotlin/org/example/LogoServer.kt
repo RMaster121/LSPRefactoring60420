@@ -438,7 +438,7 @@ class LogoTextDocumentService : TextDocumentService {
         }
     }
 
-    override fun signatureHelp (params: SignatureHelpParams): CompletableFuture<SignatureHelp> {
+    override fun signatureHelp(params: SignatureHelpParams): CompletableFuture<SignatureHelp> {
         return CompletableFuture.supplyAsync {
             val lineNumber = params.position.line
             val columnNumber = params.position.character
@@ -448,16 +448,17 @@ class LogoTextDocumentService : TextDocumentService {
 
             val textBeforeCursor = lines[lineNumber].substring(0, columnNumber)
 
-            val words = textBeforeCursor.split(Regex("\\s+"))
+            val words = textBeforeCursor.split(Regex("\\s+")).filter { it.isNotEmpty() }
 
-            // Get the second to last word (since the last one is usually an empty string after the space)
-            val triggerWord = words.getOrNull(words.size - 2)?.uppercase() ?: ""
+            val triggerWord = words.reversed()
+                .find { LogoLanguage.SIGNATURES.containsKey(it.uppercase()) }
+                ?.uppercase()
 
-            val signature = LogoLanguage.SIGNATURES[triggerWord]
-
-            if (signature != null) {
-                val help = SignatureHelp(listOf(signature), 0, 0)
-                return@supplyAsync help
+            if (triggerWord != null) {
+                val signature = LogoLanguage.SIGNATURES[triggerWord]
+                if (signature != null) {
+                    return@supplyAsync SignatureHelp(listOf(signature), 0, 0)
+                }
             }
 
             null
